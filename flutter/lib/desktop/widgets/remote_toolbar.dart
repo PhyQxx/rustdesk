@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common/widgets/audio_input.dart';
@@ -1095,20 +1096,64 @@ class _MonitorMenu extends StatelessWidget {
   }
 
   Widget buildMonitorMenu(BuildContext context) {
+    final pi = ffi.ffiModel.pi;
     final width = SimpleWrapper<double>(0);
-    final monitorsIcon =
-        globalMonitorsWidget(width, Colors.white, Colors.black38);
-    return _IconSubmenuButton(
+    final monitorsIcon = globalMonitorsWidget(
+      width,
+      Colors.white,
+      Colors.black38,
+      onMonitorTap: (i) => onPressed(i, pi, true),
+    );
+    final bubbleButton = _IconSubmenuButton(
         tooltip: 'Select Monitor',
-        icon: monitorsIcon,
+        icon: SizedBox(
+          width: _ToolbarTheme.buttonSize,
+          height: _ToolbarTheme.buttonSize,
+          child: Stack(
+            alignment: const Alignment(0, -0.125),
+            children: [
+              SvgPicture.asset(
+                'assets/display_switcher.svg',
+                colorFilter:
+                    const ColorFilter.mode(Colors.white, BlendMode.srcIn),
+                width: _ToolbarTheme.buttonSize,
+                height: _ToolbarTheme.buttonSize,
+              ),
+              const Icon(
+                Icons.expand_more,
+                size: 16,
+                color: _ToolbarTheme.blueColor,
+              ),
+            ],
+          ),
+        ),
         ffi: ffi,
-        width: width.value,
         color: _ToolbarTheme.blueColor,
         hoverColor: _ToolbarTheme.hoverBlueColor,
         menuStyle: MenuStyle(
             padding:
                 MaterialStatePropertyAll(EdgeInsets.symmetric(horizontal: 6))),
         menuChildrenGetter: (_) => [buildMonitorSubmenuWidget(context)]);
+    if (width.value <= 0) {
+      return bubbleButton;
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: width.value,
+          height: _ToolbarTheme.buttonSize,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(_ToolbarTheme.iconRadius),
+            color: _ToolbarTheme.blueColor,
+          ),
+          child: monitorsIcon,
+        ).marginSymmetric(
+            horizontal: _ToolbarTheme.buttonHMargin,
+            vertical: _ToolbarTheme.buttonVMargin),
+        bubbleButton,
+      ],
+    );
   }
 
   Widget buildMultiMonitorMenu(BuildContext context) {
@@ -1213,11 +1258,14 @@ class _MonitorMenu extends StatelessWidget {
     return monitorList;
   }
 
-  globalMonitorsWidget(
-      SimpleWrapper<double> width, Color activeTextColor, Color activeBgColor) {
-    getMonitors() {
+  Widget globalMonitorsWidget(
+      SimpleWrapper<double> width, Color activeTextColor, Color activeBgColor,
+      {ValueChanged<int>? onMonitorTap}) {
+    Widget getMonitors() {
       final pi = ffi.ffiModel.pi;
       RxInt display = CurrentDisplayState.find(id);
+      final curDisplay = display.value;
+      pi.displaysCount.value;
       final rect = ffi.ffiModel.globalDisplaysRect();
       if (rect == null) {
         return Offstage();
@@ -1238,31 +1286,43 @@ class _MonitorMenu extends StatelessWidget {
                 ? dWidth * scale
                 : dHeight * scale) *
             0.65;
+        final selected = curDisplay == i;
         children.add(Positioned(
           left: (d.x - rect.left) * scale + startX,
           top: (d.y - rect.top) * scale + startY,
           width: dWidth * scale,
           height: dHeight * scale,
-          child: Container(
-            decoration: BoxDecoration(
-              border: Border.all(
-                color: Colors.grey,
-                width: 1.0,
-              ),
-              color: display.value == i ? activeBgColor : Colors.white,
-            ),
-            child: Center(
-                child: Text(
-              '${i + 1}',
-              style: TextStyle(
-                color: display.value == i
-                    ? activeTextColor
-                    : _ToolbarTheme.inactiveColor,
-                fontSize: fontSize,
-                fontWeight: FontWeight.bold,
-              ),
-            )),
-          ),
+          child: onMonitorTap != null
+              ? _InteractiveMonitorTile(
+                  key: ValueKey(i),
+                  label: '${i + 1}',
+                  tooltip: translate('#{${i + 1}} monitor'),
+                  selected: selected,
+                  activeBgColor: activeBgColor,
+                  activeTextColor: activeTextColor,
+                  fontSize: fontSize,
+                  onTap: () => onMonitorTap(i),
+                )
+              : Container(
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: Colors.grey,
+                      width: 1.0,
+                    ),
+                    color: selected ? activeBgColor : Colors.white,
+                  ),
+                  child: Center(
+                      child: Text(
+                    '${i + 1}',
+                    style: TextStyle(
+                      color: selected
+                          ? activeTextColor
+                          : _ToolbarTheme.inactiveColor,
+                      fontSize: fontSize,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  )),
+                ),
         ));
       }
       width.value = rect.width * scale + startX * 2;
@@ -1301,6 +1361,82 @@ class _MonitorMenu extends StatelessWidget {
         openMonitorInTheSameTab(i, ffi, pi, updateCursorPos: !isMulti);
       }
     }
+  }
+}
+
+class _InteractiveMonitorTile extends StatefulWidget {
+  final String label;
+  final String tooltip;
+  final bool selected;
+  final Color activeBgColor;
+  final Color activeTextColor;
+  final double fontSize;
+  final VoidCallback onTap;
+
+  const _InteractiveMonitorTile({
+    Key? key,
+    required this.label,
+    required this.tooltip,
+    required this.selected,
+    required this.activeBgColor,
+    required this.activeTextColor,
+    required this.fontSize,
+    required this.onTap,
+  }) : super(key: key);
+
+  @override
+  State<_InteractiveMonitorTile> createState() =>
+      _InteractiveMonitorTileState();
+}
+
+class _InteractiveMonitorTileState extends State<_InteractiveMonitorTile> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final bgColor = widget.selected
+        ? (_hover ? Colors.black54 : widget.activeBgColor)
+        : (_hover
+            ? (Color.lerp(Colors.white, _ToolbarTheme.blueColor, 0.2) ??
+                Colors.white)
+            : Colors.white);
+    final borderColor =
+        !widget.selected && _hover ? _ToolbarTheme.blueColor : Colors.grey;
+    final textColor = widget.selected
+        ? widget.activeTextColor
+        : (_hover ? _ToolbarTheme.blueColor : _ToolbarTheme.inactiveColor);
+
+    return Tooltip(
+      message: widget.tooltip,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: Container(
+            decoration: BoxDecoration(
+              border: Border.all(
+                color: borderColor,
+                width: 1.0,
+              ),
+              color: bgColor,
+            ),
+            child: Center(
+              child: Text(
+                widget.label,
+                style: TextStyle(
+                  color: textColor,
+                  fontSize: widget.fontSize,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -3825,4 +3961,18 @@ class _MinimizedMonitorSwitchButton extends StatelessWidget {
       );
     });
   }
+}
+
+@visibleForTesting
+Widget buildMonitorMenuForTesting({
+  required String id,
+  required FFI ffi,
+  required Function(VoidCallback) setRemoteState,
+}) {
+  return _MonitorMenu(
+    id: id,
+    ffi: ffi,
+    edge: _ToolbarEdge.top,
+    setRemoteState: setRemoteState,
+  );
 }
