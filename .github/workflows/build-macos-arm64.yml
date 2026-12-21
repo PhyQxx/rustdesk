@@ -3,7 +3,7 @@ name: Build macOS arm64
 on:
   push:
     branches:
-      - custom
+      - my-custom
   workflow_dispatch:
 
 permissions:
