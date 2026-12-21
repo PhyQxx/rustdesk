@@ -63,14 +63,14 @@ jobs:
               exit 0
             else
               PUSH_ERR="$(cat push_err.log)"
-              BODY="$(printf 'Merging `upstream/master` (`%s`) succeeded locally with no conflicts, but pushing to `my-custom` was blocked.\n\nThis usually happens when upstream modified `.github/workflows/*` and the repository secret `SYNC_PAT` (Classic PAT with `repo` and `workflow` scopes) is not configured yet.\n\n### Error\n```\n%s\n```\n\n### How to fix\n1. Add a Classic PAT with `repo` + `workflow` scopes as Actions secret **`SYNC_PAT`** in `Settings -> Secrets and variables -> Actions`.\n2. Or sync locally:\n```bash\ngit checkout my-custom\ngit fetch upstream master\ngit merge upstream/master\ngit push origin my-custom\n```' "$UPSTREAM_SHA" "$PUSH_ERR")"
+              BODY="$(printf '@PhyQxx Merging `upstream/master` (`%s`) succeeded locally with no conflicts, but pushing to `my-custom` was blocked.\n\nThis usually happens when upstream modified `.github/workflows/*` and the repository secret `SYNC_PAT` (Classic PAT with `repo` and `workflow` scopes) is not configured yet.\n\n### Error\n```\n%s\n```\n\n### How to fix\n1. Add a Classic PAT with `repo` + `workflow` scopes as Actions secret **`SYNC_PAT`** in `Settings -> Secrets and variables -> Actions`.\n2. Or sync locally:\n```bash\ngit checkout my-custom\ngit fetch upstream master\ngit merge upstream/master\ngit push origin my-custom\n```' "$UPSTREAM_SHA" "$PUSH_ERR")"
               create_or_comment_issue "Auto-sync push blocked (upstream modified workflow files)" "$BODY"
               exit 1
             fi
           else
             CONFLICTS="$(git diff --name-only --diff-filter=U || true)"
             git merge --abort || true
-            BODY="$(printf 'Automatic merge of `upstream/master` (`%s`) into `my-custom` encountered conflicts.\n\n### Conflicting files\n```\n%s\n```\n\n### How to resolve locally\n```bash\ngit checkout my-custom\ngit fetch upstream master\ngit merge upstream/master\n# Resolve conflicts above, then:\ngit add .\ngit commit\ngit push origin my-custom\n```' "$UPSTREAM_SHA" "$CONFLICTS")"
+            BODY="$(printf '@PhyQxx Automatic merge of `upstream/master` (`%s`) into `my-custom` encountered conflicts.\n\n### Conflicting files\n```\n%s\n```\n\n### How to resolve locally\n```bash\ngit checkout my-custom\ngit fetch upstream master\ngit merge upstream/master\n# Resolve conflicts above, then:\ngit add .\ngit commit\ngit push origin my-custom\n```' "$UPSTREAM_SHA" "$CONFLICTS")"
             create_or_comment_issue "Auto-sync conflict with upstream/master" "$BODY"
             exit 1
           fi
