@@ -3,7 +3,7 @@ name: Build macOS arm64
 on:
   push:
     branches:
-      - feat/toolbar-direct-monitor-switch
+      - custom
   workflow_dispatch:
 
 permissions:
